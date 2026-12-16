@@ -1,0 +1,5 @@
+.env
+/artifacts/
+/bin/
+app/repasse
+app/*.test

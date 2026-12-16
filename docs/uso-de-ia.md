@@ -1,0 +1,21 @@
+# Registro de uso de IA — Repasse 2.0
+
+O trabalho partiu de um rascunho da RFC e dos diagramas C4 fornecidos pelo candidato. O Codex, assistente da OpenAI, participou da revisão, da modelagem e da redação dos documentos. A tabela registra as correções feitas ao longo da conversa e identifica propostas que ainda dependem de avaliação do candidato.
+
+| Etapa | Ferramenta | O que foi pedido | O que foi aproveitado | O que foi corrigido ou ficou em avaliação |
+|---|---|---|---|---|
+| Revisão da RFC | Codex | Melhorar a fluidez sem mudar as decisões do rascunho. | Reorganização de objetivos, componentes e fluxos. | O candidato esclareceu que o Gateway Financeiro executa o agendamento Pix. O serviço de contas publica a solicitação pela outbox e aguarda o resultado. |
+| Modelo de dados | Codex | Desenhar as entidades em Mermaid e documentar os atributos. | Diagramas por schema, dicionários e referências lógicas entre domínios. | O candidato reuniu contas e movimentações no ledger e pediu a remoção de chaves estrangeiras entre schemas para facilitar uma separação futura. |
+| Parâmetros | Codex | Representar comissão e retenção configuráveis por vendedor. | Catálogo de definições e versões com escopo e vigência. | Após revisar a primeira proposta, o candidato pediu suporte explícito a tipos diferentes e a futuros cadastros pela interface. |
+| Fluxo financeiro | Codex | Exemplificar a gravação de cada etapa, da confirmação à liberação. | Exemplo com conferência de débitos, créditos, saldos e versões. | A sugestão posterior de eliminar a tabela de pagamento ficou em avaliação. A RFC conserva o vínculo entre pagamento, parcelas e reversões. |
+| Confronto com o enunciado | Codex | Identificar lacunas e completar a documentação do desafio. | Redação da RFC condensada, ADRs, revisão do incidente, migração, dimensionamento, resumo executivo e deste registro. | As metas operacionais, o tamanho das turmas e a política de recuperação de dívida são propostas sujeitas à revisão. |
+| Verificação | Codex | Conferir consistência entre documentos e exemplos. | Comparação dos atributos dos diagramas com os dicionários e conferência da aritmética dos exemplos. | As estimativas derivam do enunciado. O desempenho e a capacidade de recuperação precisam de ensaios com o sistema em execução. |
+| Aplicação e execução local | Codex | Estruturar a base em Go e testar o ambiente local com Podman. | Implementação do motor, migrações, filas no Floci, gateway simulado, telemetria e testes do pedido 8812. | O candidato escolheu Podman e sugeriu Floci. O assistente ajustou a execução de Testcontainers no host e a porta do Grafana após falhas no ambiente temporário. As simplificações do protótipo estão no README e aguardam revisão. |
+| Integração contínua | Codex | Executar o objetivo do Serviço de Contas e Movimentações com checkpoints verificáveis. | Inventário dos contratos, Makefile, workflow e validação local com relatórios. | O C4 atribui o mesmo tópico a agendamento e transferência realizada. A escolha de contrato fica pendente. A escolha do runner hospedado ainda depende de verificação no GitHub Actions. |
+| Integridade e isolamento do serviço | Codex | Aderir às fronteiras do C4 e confirmar as invariantes financeiras do exercício. | Separação dos simuladores, migrações com identificadores estáveis, testes de atualização e de rollback, sondas e telemetria. | O executor com detector de corrida iniciou em diretório diferente do pacote e deixou de localizar as migrações históricas. O script passou a usar o diretório padrão do pacote. Os testes confirmaram a correção. |
+
+## Um erro identificado durante a revisão
+
+Ao descrever o saque, o assistente atribuiu ao Serviço de Contas e Movimentações o controle da execução do agendamento. O candidato percebeu a divergência ao comparar o texto com a responsabilidade prevista para o Gateway Financeiro e explicou o caminho da solicitação pela outbox.
+
+A correção mudou a leitura do retorno. O agendamento pode ser aceito enquanto a transferência continua pendente. Por isso, o modelo passou a distinguir os dois estados e a preservar a reserva até o desfecho financeiro. Essa diferença orienta também o cenário de timeout descrito na [RFC](01_rfc/0001-repasse-2.md#82-saque-pix).
