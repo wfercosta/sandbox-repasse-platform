@@ -55,7 +55,13 @@ services:
     build:
       context: ./app
       target: service
-    depends_on: [postgres, floci, lgtm]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      floci:
+        condition: service_healthy
+      lgtm:
+        condition: service_healthy
     command: [serve]
     environment:
       <<: *env
@@ -70,11 +76,21 @@ services:
     build:
       context: ./app
       target: fixture
-    depends_on: [postgres, floci, lgtm]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      floci:
+        condition: service_healthy
+      lgtm:
+        condition: service_healthy
     command: [serve]
   demo:
     <<: *fixture
-    depends_on: [app, simulator]
+    depends_on:
+      app:
+        condition: service_healthy
+      simulator:
+        condition: service_started
     command: [demo, success]
 
 volumes:

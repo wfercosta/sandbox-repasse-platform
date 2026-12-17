@@ -46,25 +46,53 @@ O escopo do código é deliberadamente menor que o desenho completo da RFC. Esta
 
 ### Executar e inspecionar
 
-**Sim, o ambiente completo inicia com um único comando.** Em Linux, com Podman rootless e `podman-compose` no PATH, execute na raiz do repositório:
+#### Pré-requisitos
+
+O ambiente interativo foi validado em Linux com Podman rootless 5.7.0 e `podman-compose` 1.5.0. Confira se os comandos estão disponíveis:
+
+```sh
+podman --version
+podman compose version
+```
+
+Se houver mais de um provedor Compose instalado, selecione o `podman-compose`:
+
+```sh
+export PODMAN_COMPOSE_PROVIDER=podman-compose
+```
+
+As variáveis têm valores padrão em [.env.example](.env.example). Para trocar a porta do Grafana, crie `.env` na raiz e ajuste `GRAFANA_PORT`:
+
+```sh
+cp .env.example .env
+```
+
+#### Subir e conferir o ambiente
+
+**O ambiente completo inicia com um único comando.** Na raiz do repositório, execute:
 
 ```sh
 podman compose up -d --build
 ```
 
-Esse comando constrói as imagens quando necessário, inicia PostgreSQL, Floci, LGTM, o Serviço de Contas e Movimentações e o simulador, aplica as migrações e executa a demonstração `demo`. Na primeira execução, o Podman pode baixar as imagens. Acompanhe a demonstração com:
+Esse comando constrói as imagens quando necessário e aguarda as verificações de saúde de PostgreSQL, Floci e LGTM. Em seguida, inicia a aplicação (que aplica as migrações) e o simulador (que provisiona SNS, SQS, políticas e assinaturas). Quando a aplicação está pronta e o simulador iniciou, o serviço `demo` publica o cenário `success` e confere o resultado no banco. Na primeira execução, o Podman pode baixar as imagens. Acompanhe a demonstração com:
 
 ```sh
 podman compose logs -f demo
 ```
 
-A combinação testada foi Podman 5.7.0 e `podman-compose` 1.5.0. Se houver mais de um provedor, defina `export PODMAN_COMPOSE_PROVIDER=podman-compose` antes de subir a stack.
+O contêiner `demo` imprime `OK`, saldos em centavos e `trace_id`, e termina com código 0. Os demais serviços continuam ativos. Confira a saída e os serviços:
 
-O contêiner `demo` imprime `OK`, saldos em centavos e `trace_id`, e termina com código 0. Os demais serviços continuam ativos. Abra o [painel Repasse 2.0](http://127.0.0.1:3000/d/repasse/repasse-2-0). Em **Explore**, selecione Tempo e pesquise o identificador do trace. Os sinais podem levar alguns segundos para aparecer. Apenas o Grafana publica uma porta no host. Ajuste `GRAFANA_PORT` em `.env` se necessário, conforme [.env.example](.env.example).
+```sh
+podman compose logs demo
+podman compose ps
+```
+
+Abra o [painel Repasse 2.0](http://127.0.0.1:3000/d/repasse/repasse-2-0). Em **Explore**, selecione Tempo e pesquise o `trace_id` exibido pelo `demo`. Os sinais podem levar alguns segundos para aparecer. Apenas o Grafana publica uma porta no host.
 
 As consultas automatizadas e os passos para inspecionar métricas, logs e traces estão em [Evidências locais de observabilidade](docs/05_platform/evidencias-observabilidade.md). O alvo `make test-compose` valida os três sinais contra o mesmo `trace_id` em uma stack isolada.
 
-Use estes comandos para consultar as sondas do processo e os logs.
+Use estes comandos para consultar as sondas do processo e acompanhar os logs dos serviços:
 
 ```sh
 podman compose exec -T app /repasse live
@@ -82,7 +110,7 @@ O pedido de R$ 223,47 gera R$ 24,00 de comissão, R$ 23,47 para a transportadora
 | `./scripts/demo.sh timeout` | Resposta perdida e confirmação por consulta à chave original | R$ 32,71 | R$ 123,29 | R$ 0,00 |
 | `./scripts/demo.sh failure` | Recusa e devolução da reserva | R$ 52,71 | R$ 123,29 | R$ 0,00 |
 
-Cada cenário tem identificadores próprios e fixos. Repetir o comando confere o resultado já gravado e exercita a deduplicação. Para ver o extrato de A no cenário de sucesso, execute
+Os comandos `./scripts/demo.sh` executam cenários adicionais na stack já iniciada. Cada cenário tem identificadores próprios e fixos. Repetir o comando confere o resultado já gravado e exercita a deduplicação. Para ver o extrato de A no cenário de sucesso, execute
 
 ```sh
 podman compose exec -T postgres psql -U repasse -d repasse -c \
@@ -99,18 +127,26 @@ podman compose build app simulator
 podman compose up -d --no-deps --force-recreate app simulator demo
 ```
 
-Para encerrar a sessão preservando o banco, use `podman compose down`.
+Para encerrar a sessão preservando o banco, use:
+
+```sh
+podman compose down
+```
+
+Para apagar também os dados do banco e recomeçar do zero, use `podman compose down -v`. Esse comando remove o volume PostgreSQL desta sessão.
 
 ### Validar tudo em ambiente isolado
 
-Além do Podman e do Compose, instale Go 1.27.4 e Python 3. O Testcontainers usa o socket do usuário. O script assume `unix://$XDG_RUNTIME_DIR/podman/podman.sock` quando `DOCKER_HOST` está ausente.
+Subir a demonstração não exige Go instalado no host. Para executar as suítes, instale Go 1.27.4 e Python 3. As suítes de integração, componente e corrida usam Testcontainers pelo socket rootless do Podman; ative-o antes:
 
 ```sh
 systemctl --user start podman.socket
-./scripts/check.sh
+./scripts/check.sh unit
+./scripts/check.sh integration
+./scripts/check.sh component
 ```
 
-O comando verifica dependências, executa `go vet`, testes e uma demonstração com banco vazio em outro projeto Compose. Verifica o painel, a métrica de split, o log e o trace pelo Grafana. Remove os contêineres e o volume de dados temporários ao sair. Com CGO desativado, a imagem Go compila os testes concorrentes com `-race` e o host executa o binário.
+`unit` requer apenas Go. `integration` e `component` criam dependências efêmeras com Testcontainers. Para executar todas as verificações, incluindo `go vet`, testes com `-race` e uma stack Compose isolada com demonstração e verificação de métricas, logs e traces, use `./scripts/check.sh` ou `make ci`. A stack de validação usa um projeto e um volume temporários, removidos ao final; a stack interativa iniciada acima permanece separada.
 
 ### Comandos Make e GitHub Actions
 
