@@ -1,0 +1,81 @@
+x-env: &env
+  AWS_ENDPOINT_URL: http://floci:4566
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+
+x-fixture: &fixture
+  image: localhost/repasse-fixture:${REPASSE_TAG:-dev}
+  environment:
+    <<: *env
+    DATABASE_URL: postgres://repasse_fixture:local@postgres:5432/repasse?sslmode=disable
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17.12-alpine3.24
+    environment:
+      POSTGRES_USER: migrator
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: repasse
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "migrator", "-d", "repasse"]
+      interval: 3s
+      retries: 30
+  floci:
+    image: docker.io/floci/floci:2.6.0
+    environment:
+      FLOCI_HOSTNAME: floci
+    healthcheck:
+      test:
+        - CMD
+        - /usr/bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/4566
+          printf 'GET /_floci/health HTTP/1.0\r\n\r\n' >&3
+          read -r _ status _ <&3
+          test "$$status" = 200
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  lgtm:
+    image: docker.io/grafana/otel-lgtm:0.43.0
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./infra/observability/provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/repasse.yaml:ro,z
+      - ./infra/observability/repasse.json:/otel-lgtm/repasse.json:ro,z
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    image: localhost/repasse:${REPASSE_TAG:-dev}
+    build:
+      context: ./app
+      target: service
+    depends_on: [postgres, floci, lgtm]
+    command: [serve]
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://repasse:local@postgres:5432/repasse?sslmode=disable
+      MIGRATION_URL: postgres://migrator:local@postgres:5432/repasse?sslmode=disable
+    healthcheck:
+      test: ["CMD", "/repasse", "ready"]
+      interval: 5s
+      retries: 30
+  simulator:
+    <<: *fixture
+    build:
+      context: ./app
+      target: fixture
+    depends_on: [postgres, floci, lgtm]
+    command: [serve]
+  demo:
+    <<: *fixture
+    depends_on: [app, simulator]
+    command: [demo, success]
+
+volumes:
+  pgdata:

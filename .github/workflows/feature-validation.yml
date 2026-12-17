@@ -1,0 +1,67 @@
+name: Feature branch validation
+
+on:
+  push:
+    branches: ['feature/**']
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: feature-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: go
+            target: verify
+          - suite: integracao
+            target: test-integration test-race
+          - suite: componente
+            target: test-component test-compose
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+      - name: Registrar revisão
+        run: |
+          mkdir -p artifacts
+          git rev-parse HEAD > artifacts/commit.txt
+          go version > artifacts/go-version.txt
+      - name: Preparar Podman rootless
+        if: matrix.suite != 'go'
+        run: |
+          pipx install podman-compose==1.5.0
+          systemctl --user start podman.socket
+          podman info --format '{{.Host.Security.Rootless}}' | grep -x true
+          test -S "$XDG_RUNTIME_DIR/podman/podman.sock"
+          printf 'DOCKER_HOST=unix://%s/podman/podman.sock\n' "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          printf 'PODMAN_COMPOSE_PROVIDER=podman-compose\n' >> "$GITHUB_ENV"
+          podman compose version | tee artifacts/podman-version.txt
+      - name: Executar verificações
+        env:
+          REPASSE_TARGETS: ${{ matrix.target }}
+        run: make $REPASSE_TARGETS
+      - name: Publicar evidências
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: feature-validation-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
