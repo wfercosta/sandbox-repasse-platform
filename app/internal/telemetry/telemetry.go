@@ -22,17 +22,19 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+const exportTimeout = 30 * time.Second
+
 func Init(ctx context.Context, service string) (func(context.Context) error, error) {
 	res := resource.NewSchemaless(attribute.String("service.name", service), attribute.String("service.version", "local"), attribute.String("deployment.environment.name", "development"))
-	t, err := otlptracehttp.New(ctx)
+	t, err := otlptracehttp.New(ctx, otlptracehttp.WithTimeout(exportTimeout))
 	if err != nil {
 		return nil, err
 	}
-	m, err := otlpmetrichttp.New(ctx)
+	m, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithTimeout(exportTimeout))
 	if err != nil {
 		return nil, err
 	}
-	l, err := otlploghttp.New(ctx)
+	l, err := otlploghttp.New(ctx, otlploghttp.WithTimeout(exportTimeout))
 	if err != nil {
 		return nil, err
 	}
