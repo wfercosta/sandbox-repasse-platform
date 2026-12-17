@@ -28,10 +28,17 @@ def validate():
     if not logs["data"]["result"]:
         return "logs"
     body = get(proxy + "tempo/api/traces/" + trace)
-    spans = {span["name"] for batch in body.get("batches", body.get("resourceSpans", []))
-             for scope in batch.get("scopeSpans", []) for span in scope.get("spans", [])}
-    if not {"demo", "sqs.consume", "split", "postgres.apply", "publish", "gateway"} <= spans:
-        return "traces"
+    spans = set()
+    for batch in body.get("batches", body.get("resourceSpans", [])):
+        # Grafana's Tempo proxy may return the spans directly in a batch or
+        # preserve the OTLP ResourceSpans/ScopeSpans nesting.
+        spans.update(span.get("name", "") for span in batch.get("spans", []))
+        scopes = batch.get("scopeSpans", batch.get("instrumentationLibrarySpans", []))
+        spans.update(span.get("name", "") for scope in scopes
+                     for span in scope.get("spans", []))
+    required = {"demo", "sqs.consume", "split", "postgres.apply", "publish", "gateway"}
+    if not required <= spans:
+        return "traces missing spans: " + ", ".join(sorted(required - spans))
     return None
 
 deadline = time.monotonic() + 90
