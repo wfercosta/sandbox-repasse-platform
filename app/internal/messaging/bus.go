@@ -50,6 +50,15 @@ func (b *Bus) Connect(ctx context.Context) error {
 		}
 		*queue.url = *out.QueueUrl
 	}
+	name := postgres.PixScheduleCommand
+	request, err := b.SQS.GetQueueUrl(ctx, &sqs.GetQueueUrlInput{QueueName: &name})
+	if err != nil {
+		return err
+	}
+	if request.QueueUrl == nil {
+		return fmt.Errorf("missing URL for %s", name)
+	}
+	b.Requests = *request.QueueUrl
 	return nil
 }
 

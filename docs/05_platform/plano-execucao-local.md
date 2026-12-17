@@ -76,7 +76,7 @@ flowchart LR
     GW -. OTLP .-> LGTM
 ```
 
-**Inicialização.** O Compose inicia PostgreSQL, Floci e LGTM. A aplicação aguarda o banco e aplica as migrações. O simulador provisiona tópicos, filas, filas de mensagens mortas, políticas e assinaturas. Os consumidores da aplicação aguardam as filas de entrada. A demonstração publica os eventos e confere os lançamentos no banco. O teste de fumaça verifica os sinais no Grafana.
+**Inicialização.** O Compose aguarda PostgreSQL, Floci e LGTM ficarem saudáveis antes de iniciar a aplicação e o simulador. A aplicação aplica as migrações ao iniciar. O simulador provisiona tópicos, filas, filas de mensagens mortas, políticas e assinaturas; a aplicação aguarda as filas de entrada. A demonstração depende da aplicação saudável e do simulador iniciado, publica os eventos e confere os lançamentos no banco. O teste de fumaça verifica os sinais no Grafana. A ordem usa verificações de saúde e dependências entre serviços, sem contêineres de inicialização que terminam antes dos serviços que os consomem.
 
 **PostgreSQL.** Usar a imagem oficial `docker.io/library/postgres` em contêiner próprio, com versão fixada e idêntica nas suítes. A aplicação acessa `postgres:5432` pela rede do Compose. Validar privilégios, concorrência e migrações com o banco real. A equivalência de desempenho e failover com Aurora exige validação em ambiente AWS.
 
